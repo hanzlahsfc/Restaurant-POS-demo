@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --c-canvas: 247 245 242;
+  --c-surface: 255 255 255;
+  --c-elevated: 255 255 255;
+  --c-line: 229 226 220;
+  --c-fg: 26 24 22;
+  --c-muted: 113 113 122;
+  color-scheme: light;
+}
+
+.dark {
+  --c-canvas: 15 15 18;
+  --c-surface: 22 22 27;
+  --c-elevated: 28 28 35;
+  --c-line: 42 42 51;
+  --c-fg: 245 244 242;
+  --c-muted: 161 161 170;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--c-line));
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-fg antialiased;
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(60rem 40rem at 115% -10%, rgb(249 115 22 / 0.1), transparent 60%),
+      radial-gradient(50rem 36rem at -10% 0%, rgb(245 158 11 / 0.06), transparent 55%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3, h4 {
+    @apply tracking-tight;
+  }
+
+  ::selection {
+    background: rgb(249 115 22 / 0.3);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(249 115 22 / 0.7);
+    outline-offset: 2px;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  .font-urdu {
+    font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif;
+    line-height: 2;
+    direction: rtl;
+  }
+
+  .glass {
+    background: linear-gradient(160deg, rgb(var(--c-surface) / 0.9), rgb(var(--c-surface) / 0.62));
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+  }
+
+  .hairline {
+    @apply border border-line/80;
+  }
+
+  .card-surface {
+    @apply rounded-2xl border border-line/80 bg-surface/80 shadow-soft backdrop-blur-xl;
+  }
+
+  .accent-gradient {
+    background-image: linear-gradient(120deg, #f97316 0%, #f59e0b 55%, #fbbf24 100%);
+  }
+
+  .accent-text {
+    background-image: linear-gradient(100deg, #fb923c 0%, #f59e0b 55%, #fcd34d 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .grid-noise {
+    background-image:
+      linear-gradient(rgb(148 163 184 / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(148 163 184 / 0.06) 1px, transparent 1px);
+    background-size: 42px 42px;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-line)) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-line));
+    border-radius: 999px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+  }
+}
+
+/* Global scrollbars — subtle ember thumb on charcoal. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--c-line)) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-line));
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(249 115 22 / 0.55);
+  background-clip: content-box;
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  body {
+    background: #fff !important;
+    background-image: none !important;
+  }
+
+  @page {
+    margin: 0;
+  }
+}
+
+.print-only {
+  display: none;
+}
