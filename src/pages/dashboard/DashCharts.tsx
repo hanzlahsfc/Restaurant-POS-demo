@@ -31,9 +31,13 @@ const AXIS = { fontSize: 11, fill: MUTED } as const
 function SalesTrendCardBase({ series, delay = 0 }: { series: DayPoint[]; delay?: number }) {
   const [range, setRange] = useState<'14' | '30'>('14')
   const animate = useAnimateOnce('dashboard-chart-sales')
+  // `series` ends with today, which is only partially traded. Plotting it next
+  // to full days leaves a vertical cliff at the right edge, so the trend shows
+  // completed days only.
+  const complete = useMemo(() => series.slice(0, -1), [series])
   const data = useMemo(
-    () => (range === '30' ? series : series.slice(-14)),
-    [series, range],
+    () => (range === '30' ? complete.slice(-30) : complete.slice(-14)),
+    [complete, range],
   )
   const totals = useMemo(
     () => ({
@@ -46,7 +50,7 @@ function SalesTrendCardBase({ series, delay = 0 }: { series: DayPoint[]; delay?:
   return (
     <Panel
       title="Sales vs Net Profit"
-      subtitle={`Last ${range} days · ${formatPKR(totals.sales)} collected`}
+      subtitle={`${range} completed days · ${formatPKR(totals.sales)} collected`}
       icon={undefined}
       delay={delay}
       className="lg:col-span-8"
@@ -211,7 +215,15 @@ function HourlyCardBase({ hourly, delay = 0 }: { hourly: HourPoint[]; delay?: nu
               fillOpacity={0.07}
               strokeOpacity={0}
             />
-            <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} tickMargin={8} interval={0} />
+            <XAxis
+              dataKey="label"
+              tick={AXIS}
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              interval="preserveStartEnd"
+              minTickGap={28}
+            />
             <YAxis
               tick={AXIS}
               tickLine={false}
@@ -243,6 +255,17 @@ function HourlyCardBase({ hourly, delay = 0 }: { hourly: HourPoint[]; delay?: nu
 /* ------------------------------------------------------------------ */
 
 const RANK_TONES = ['#f97316', '#f59e0b', '#eab308', '#a3a3a3']
+
+/**
+ * Y-axis ticks are single-line: recharts wraps category labels to the axis
+ * width, and eight wrapped item names overlap each other (the default
+ * "Chicken Achari Karahi" broke into three lines). Truncate instead — the
+ * tooltip still shows the full name.
+ */
+function axisLabel(value: unknown, max = 16): string {
+  const text = String(value ?? '')
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
 
 function TopItemsCardBase({ items, delay = 0 }: { items: TopItem[]; delay?: number }) {
   const animate = useAnimateOnce('dashboard-chart-top')
@@ -278,8 +301,20 @@ function TopItemsCardBase({ items, delay = 0 }: { items: TopItem[]; delay?: numb
               <YAxis
                 type="category"
                 dataKey="name"
-                width={104}
-                tick={{ fontSize: 11, fill: MUTED }}
+                width={128}
+                tick={(props: { x?: number; y?: number; payload?: { value?: unknown } }) => (
+                  <text
+                    x={props.x}
+                    y={props.y}
+                    dx={-6}
+                    dy={4}
+                    textAnchor="end"
+                    fontSize={11}
+                    fill={MUTED}
+                  >
+                    {axisLabel(props.payload?.value, 20)}
+                  </text>
+                )}
                 tickLine={false}
                 axisLine={false}
               />

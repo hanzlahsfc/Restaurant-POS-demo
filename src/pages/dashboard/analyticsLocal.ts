@@ -256,6 +256,40 @@ export function lowStockItems(d: DashboardData) {
     .sort((a, b) => a.qty / Math.max(1, a.lowThreshold) - b.qty / Math.max(1, b.lowThreshold))
 }
 
+/**
+ * How many raw items sat at or below their low-stock threshold at the end of
+ * each of the last `days` days. Rebuilt from recorded stock movements so the
+ * KPI sparkline is a real trend instead of an unordered snapshot of items.
+ */
+export function lowStockSeries(d: DashboardData, days: number, now = new Date()): number[] {
+  const count = Math.max(1, Math.floor(days) || 1)
+  const perItem: number[][] = d.stock.map((item) => {
+    const mine = d.stockMovements.filter((m) => m.stockId === item.id)
+    const levels: number[] = []
+    for (let i = count - 1; i >= 0; i -= 1) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+      const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999).getTime()
+      let after = 0
+      for (const m of mine) {
+        const t = new Date(m.createdAt).getTime()
+        if (Number.isFinite(t) && t > end) after += m.qty
+      }
+      levels.push(item.qty - after)
+    }
+    return levels
+  })
+
+  const series: number[] = []
+  for (let day = 0; day < count; day += 1) {
+    let low = 0
+    for (let i = 0; i < d.stock.length; i += 1) {
+      if (perItem[i][day] <= d.stock[i].lowThreshold) low += 1
+    }
+    series.push(low)
+  }
+  return series
+}
+
 export function tableStatus(d: DashboardData): TableStatus[] {
   const cached = tableCache.get(d.orders)
   if (cached && cached.tables === d.tables) return cached.result

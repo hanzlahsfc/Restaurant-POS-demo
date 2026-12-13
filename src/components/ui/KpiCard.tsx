@@ -16,6 +16,8 @@ export interface KpiCardProps {
   icon?: IconProp
   accent?: KpiAccent | string
   sparkline?: number[]
+  /** Scale the sparkline from zero — right for counts, where every value matters. */
+  sparklineZero?: boolean
   hint?: string
   className?: string
   onClick?: () => void
@@ -74,33 +76,84 @@ function renderIcon(icon: KpiCardProps['icon']) {
   return renderIconNode(icon, 'h-[18px] w-[18px]')
 }
 
-function Sparkline({ data, color }: { data: number[]; color: string }) {
+/**
+ * Monotone cubic path (Fritsch–Carlson tangents): smooths the polyline without
+ * the overshoot a plain Catmull-Rom curve would add, so a 14-point sparkline
+ * reads as a trend instead of a sawtooth.
+ */
+function smoothPath(points: ReadonlyArray<readonly [number, number]>): string {
+  const n = points.length
+  if (n === 0) return ''
+  if (n === 1) return `M${points[0][0]},${points[0][1]}`
+
+  const dx: number[] = []
+  const slope: number[] = []
+  for (let i = 0; i < n - 1; i += 1) {
+    const h = points[i + 1][0] - points[i][0] || 1e-6
+    dx.push(h)
+    slope.push((points[i + 1][1] - points[i][1]) / h)
+  }
+
+  const m: number[] = new Array(n)
+  m[0] = slope[0]
+  m[n - 1] = slope[n - 2]
+  for (let i = 1; i < n - 1; i += 1) {
+    if (slope[i - 1] * slope[i] <= 0) {
+      m[i] = 0
+    } else {
+      const w1 = 2 * dx[i] + dx[i - 1]
+      const w2 = dx[i] + 2 * dx[i - 1]
+      m[i] = (w1 + w2) / (w1 / slope[i - 1] + w2 / slope[i])
+    }
+  }
+
+  let d = `M${points[0][0].toFixed(2)},${points[0][1].toFixed(2)}`
+  for (let i = 0; i < n - 1; i += 1) {
+    const h = dx[i]
+    const c1x = points[i][0] + h / 3
+    const c1y = points[i][1] + (m[i] * h) / 3
+    const c2x = points[i + 1][0] - h / 3
+    const c2y = points[i + 1][1] - (m[i + 1] * h) / 3
+    d += ` C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${points[i + 1][0].toFixed(2)},${points[i + 1][1].toFixed(2)}`
+  }
+  return d
+}
+
+function Sparkline({ data, color, zero }: { data: number[]; color: string; zero?: boolean }) {
   const rawId = useId()
   const gradientId = `spark-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const width = 120
   const height = 36
-  const pad = 2
+  const padX = 2
+  const padTop = 5
+  const padBottom = 4
   const values = data.length > 1 ? data : [0, 0]
-  const min = Math.min(...values)
+  const min = zero ? Math.min(0, ...values) : Math.min(...values)
   const max = Math.max(...values)
-  const span = max - min || 1
-  const step = (width - pad * 2) / (values.length - 1)
+  const span = max - min
+  const step = (width - padX * 2) / (values.length - 1)
+  // Flat series (nothing changed) sit on the mid-line instead of hugging the floor.
+  const flat = span === 0
+  const midY = (height - padTop - padBottom) / 2 + padTop
+  const baseline = height - 1
 
   const points = values.map((v, i) => {
-    const x = pad + i * step
-    const y = height - pad - ((v - min) / span) * (height - pad * 2)
+    const x = padX + i * step
+    const y = flat
+      ? midY
+      : height - padBottom - ((v - min) / span) * (height - padTop - padBottom)
     return [x, y] as const
   })
 
-  const line = points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ')
-  const area = `${line} L${points[points.length - 1][0].toFixed(2)},${height} L${points[0][0].toFixed(2)},${height} Z`
+  const line = smoothPath(points)
+  const area = `${line} L${(width - padX).toFixed(2)},${baseline} L${padX.toFixed(2)},${baseline} Z`
   const last = points[points.length - 1]
 
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
-      className="h-9 w-full"
+      className="h-full w-full"
       aria-hidden
     >
       <defs>
@@ -135,6 +188,7 @@ export function KpiCard({
   icon,
   accent,
   sparkline,
+  sparklineZero,
   hint,
   className,
   onClick,
@@ -164,17 +218,14 @@ export function KpiCard({
           style.glow,
         )}
       />
-      <div className="relative flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{label}</p>
-          <p className="tabular mt-1.5 text-[26px] font-semibold leading-none tracking-tight text-fg sm:text-[28px]">
-            <CountUp value={value} format={format} />
-          </p>
-        </div>
+      <div className="relative flex items-center justify-between gap-2">
+        <p className="min-w-0 text-[11px] font-semibold uppercase leading-tight tracking-[0.08em] text-muted">
+          {label}
+        </p>
         {icon && (
           <span
             className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl',
               style.chip,
             )}
           >
@@ -183,12 +234,16 @@ export function KpiCard({
         )}
       </div>
 
-      <div className="relative mt-3 flex items-end justify-between gap-3">
+      <p className="tabular relative mt-2 whitespace-nowrap text-[26px] font-semibold leading-none tracking-tight text-fg sm:text-[28px]">
+        <CountUp value={value} format={format} />
+      </p>
+
+      <div className="relative mt-3 flex items-center justify-between gap-2">
         <div className="min-w-0">
           {hasDelta ? (
             <span
               className={cn(
-                'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] font-medium',
+                'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-medium',
                 deltaUp &&
                   'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
                 deltaDown &&
@@ -206,12 +261,13 @@ export function KpiCard({
             <span />
           )}
         </div>
-        {sparkline && sparkline.length > 1 && (
-          <div className="w-24 shrink-0 sm:w-28">
-            <Sparkline data={sparkline} color={style.stroke} />
-          </div>
-        )}
       </div>
+
+      {sparkline && sparkline.length > 1 && (
+        <div className="relative mt-3 h-9 w-full">
+          <Sparkline data={sparkline} color={style.stroke} zero={sparklineZero} />
+        </div>
+      )}
     </Card>
   )
 }

@@ -17,6 +17,7 @@ import {
   cashierOnDuty,
   endOfDay,
   lowStockItems,
+  lowStockSeries,
   recentOrders,
   startOfDay,
   tableStatus,
@@ -45,7 +46,8 @@ export default function DashboardPage() {
     return {
       kpis: kpis(data, now),
       delta: kpisDelta(data, now),
-      series30: dailySeries(data, 30),
+      // +1 so the trend still has 30 full days once today (in progress) is dropped.
+      series30: dailySeries(data, 31),
       hourly: hourlySeries(data, now),
       top: topItems(data, from, to, 8),
       // Always show all four categories in the donut legend, even at zero.
@@ -82,15 +84,17 @@ export default function DashboardPage() {
   )
 
   const spark = useMemo(() => {
-    const last14 = model.series30.slice(-14)
+    // Today is still trading, so it always sits far below a full day and drags
+    // the trend into a cliff. Sparklines use the last 14 *completed* days.
+    const last14 = model.series30.slice(-15, -1)
     return {
       sales: last14.map((p) => p.sales),
       profit: last14.map((p) => p.profit),
       orders: last14.map((p) => p.orders),
       avgBill: last14.map((p) => (p.orders > 0 ? p.sales / p.orders : 0)),
-      lowStock: data.stock.map((s) => (s.lowThreshold > 0 ? (s.qty / s.lowThreshold) * 100 : s.qty)),
+      lowStock: lowStockSeries(data, 14),
     }
-  }, [model.series30, data.stock])
+  }, [model.series30, data])
 
   const kpiCards = useMemo(
     () => [
@@ -134,10 +138,13 @@ export default function DashboardPage() {
       label: 'Low-stock Items',
       value: model.kpis.lowStock,
       format: 'num' as const,
-      delta: model.delta.lowStock,
+      // A difference in item count is not a percentage — show the tracked
+      // catalogue size instead of a misleading "0.0%" delta chip.
+      hint: `${model.kpis.lowStock} of ${data.stock.length} below threshold`,
       icon: PackageSearch,
       accent: 'red' as const,
       sparkline: spark.lowStock,
+      sparklineZero: true,
       onClick: () => navigate('/inventory'),
     },
     ],
@@ -184,7 +191,9 @@ export default function DashboardPage() {
                 delta={card.delta}
                 icon={card.icon}
                 accent={card.accent}
+                hint={card.hint}
                 sparkline={card.sparkline}
+                sparklineZero={card.sparklineZero}
                 onClick={card.onClick}
                 className="h-full"
               />
